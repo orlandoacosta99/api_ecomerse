@@ -251,3 +251,124 @@ php artisan l5-swagger:generate
 ```bash
 php artisan optimize:clear
 ```
+
+---
+
+## 14. Despliegue local con Ngrok
+
+> Ngrok permite exponer tu servidor local (`localhost:8000`) a internet mediante un túnel HTTPS.
+> Es **obligatorio** para probar pagos con PayPal Sandbox (PayPal necesita una URL pública para los webhooks y retornos).
+
+### 14.1 Instalación
+
+```bash
+# Descargar desde https://ngrok.com/download
+# O instalar vía npm (alternativa ligera)
+npm install -g ngrok
+
+# Verificar instalación
+ngrok version
+```
+
+### 14.2 Autenticación (gratuita)
+
+```bash
+# Crear cuenta gratis en https://dashboard.ngrok.com/signup
+# Copiar el token desde https://dashboard.ngrok.com/get-started/your-authtoken
+ngrok config add-authtoken TU_AUTH_TOKEN
+```
+
+### 14.3 Iniciar el túnel
+
+**Terminal 1 — Servidor Laravel:**
+```bash
+php artisan serve
+# Servidor corriendo en http://127.0.0.1:8000
+```
+
+**Terminal 2 — Túnel Ngrok:**
+```bash
+ngrok http 8000
+```
+
+Salida esperada:
+```
+Forwarding  https://abc123.ngrok-free.app -> http://localhost:8000
+```
+
+> La URL pública (`https://abc123.ngrok-free.app`) es tu nueva base de la API.
+> Ejemplo: `https://abc123.ngrok-free.app/api/v1/products`
+
+### 14.4 Configurar PayPal Sandbox
+
+En el archivo `.env`:
+```dotenv
+APP_URL=https://abc123.ngrok-free.app
+
+# Las rutas de retorno PayPal se generan automáticamente con APP_URL
+# Ejemplo: https://abc123.ngrok-free.app/api/v1/payments/paypal/success
+```
+
+Los endpoints de retorno (`success`, `cancel`) ya tienen nombres de ruta en `routes/api.php`:
+```php
+Route::get('/payments/paypal/success', ...)->name('paypal.success');
+Route::get('/payments/paypal/cancel', ...)->name('paypal.cancel');
+```
+
+### 14.5 Configurar Webhooks en PayPal Developer
+
+1. Ir a [https://developer.paypal.com/dashboard/applications](https://developer.paypal.com/dashboard/applications)
+2. Seleccionar tu app Sandbox
+3. Ir a **Webhooks** → **Add Webhook**
+4. URL del webhook:
+   ```
+   https://abc123.ngrok-free.app/api/v1/payments/paypal/webhook
+   ```
+5. Eventos a suscribir:
+   - `CHECKOUT.ORDER.APPROVED`
+   - `PAYMENT.CAPTURE.COMPLETED`
+   - `PAYMENT.CAPTURE.DENIED`
+6. Copiar el **Webhook ID** generado y agregarlo al `.env`:
+   ```dotenv
+   PAYPAL_WEBHOOK_ID=TU_WEBHOOK_ID
+   ```
+
+### 14.6 Flujo completo de prueba con Ngrok
+
+```bash
+# 1. Iniciar servidor
+php artisan serve
+
+# 2. En otra terminal, iniciar ngrok
+ngrok http 8000
+
+# 3. Actualizar APP_URL en .env con la URL de ngrok
+#    APP_URL=https://abc123.ngrok-free.app
+
+# 4. Limpiar cache de config
+php artisan config:clear
+
+# 5. Probar desde cualquier cliente
+curl https://abc123.ngrok-free.app/api/test
+```
+
+### 14.7 Alternativa gratuita: tunnelmole
+
+```bash
+# Opción más simple, sin registro
+npx tunnelmole 8000
+# Genera una URL como: https://xxxx.tunnelmole.com
+```
+
+### 14.8 Notas importantes
+
+| Tema | Detalle |
+|------|---------|
+| **APP_URL** | Debe coincidir con la URL de ngrok para que las rutas `route('paypal.success')` generen URLs correctas |
+| **URL dinámica** | Ngrok genera una nueva URL en cada reinicio (gratuito). Actualizar `APP_URL` cada vez |
+| **Dominio fijo** | En plan pago de ngrok puedes reservar un subdominio fijo |
+| **CORS** | Si el frontend consume la API, configurar `CORS_ALLOWED_ORIGINS` en `.env` |
+| **Rate limiting** | Ngrok gratuito tiene límite de conexiones/minuto. Para pruebas es suficiente |
+| **Seguridad** | Con ngrok expones tu servidor local a internet. No uses en producción real |
+
+ 
