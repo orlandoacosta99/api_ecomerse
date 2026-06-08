@@ -1,7 +1,7 @@
 # Comandos de Implementación - Ecommerce API
 
-> **Nota:** Basado en la arquitectura del README.md, el esquema SQL en docs/ y el estado real del proyecto.
-> Los comandos marcados con ✅ ya existen en el proyecto.
+> Basado en la arquitectura del README.md y el esquema SQL en docs/.
+> ✅ = implementado | 🔴 = pendiente
 
 ---
 
@@ -25,29 +25,25 @@ php artisan vendor:publish --provider "L5Swagger\L5SwaggerServiceProvider"
 
 ## 3. Migraciones
 
-### ✅ Ya existen (Laravel + Sanctum):
-- `create_users_table`
-- `create_cache_table`
-- `create_jobs_table`
-- `create_personal_access_tokens_table`
+### ✅ Existentes (Laravel + personalizadas):
+| Migración | Estado |
+|-----------|--------|
+| `create_users_table` (+ phone, role, address) | ✅ |
+| `create_cache_table` | ✅ |
+| `create_jobs_table` | ✅ |
+| `create_personal_access_tokens_table` | ✅ |
+| `create_categories_table` | ✅ |
+| `create_brands_table` | ✅ |
+| `create_products_table` | ✅ |
+| `create_cart_table` | ✅ |
+| `create_wishlists_table` | ✅ |
+| `create_shipping_addresses_table` | ✅ |
+| `create_orders_table` | ✅ |
+| `create_order_items_table` | ✅ |
+| `create_payments_table` | ✅ |
+| `create_reviews_table` | ✅ |
 
-
-
-```bash
-php artisan make:migration create_categories_table
-php artisan make:migration create_brands_table
-php artisan make:migration create_products_table
-php artisan make:migration create_cart_table
-php artisan make:migration create_wishlists_table
-php artisan make:migration create_shipping_addresses_table
-php artisan make:migration create_orders_table
-php artisan make:migration create_order_items_table
-php artisan make:migration create_payments_table
-php artisan make:migration create_reviews_table
-```
-
-### 🔴 Pendientes (del README):
-
+### 🔴 Pendientes:
 ```bash
 php artisan make:migration add_featured_to_products_table --table=products
 php artisan make:migration add_soft_deletes_to_products_table --table=products
@@ -58,7 +54,7 @@ php artisan make:migration add_soft_deletes_to_shipping_addresses_table --table=
 
 ## 4. Modelos ✅
 
-Ya existen todos: `Brand`, `Cart`, `Category`, `Order`, `OrderItem`, `Payment`, `Product`, `Review`, `ShippingAddress`, `User`, `Wishlist`.
+Todos en `app/Models/`: `Brand`, `Cart`, `Category`, `Order`, `OrderItem`, `Payment`, `Product`, `Review`, `ShippingAddress`, `User`, `Wishlist`.
 
 ```bash
 php artisan make:model Category -m
@@ -77,7 +73,7 @@ php artisan make:model Review -m
 
 ## 5. Controladores ✅
 
-Ya existen todos en `app/Http/Controllers/Api/V1/`:
+Todos en `app/Http/Controllers/Api/V1/`:
 
 ```bash
 php artisan make:controller Api/V1/AuthController
@@ -95,21 +91,54 @@ php artisan make:controller Api/V1/WishlistController
 
 ---
 
+## 6. FormRequests ✅
 
+### Existentes en `app/Http/Requests/Api/`:
+| Request | Ruta | Estado |
+|---------|------|--------|
+| `Auth\LoginRequest` | `Api/Auth/LoginRequest.php` | ✅ |
+| `Auth\RegisterRequest` | `Api/Auth/RegisterRequest.php` | ✅ |
+| `Cart\AddCartRequest` | `Api/Cart/AddCartRequest.php` | ✅ |
+| `Cart\UpdateCartRequest` | `Api/Cart/UpdateCartRequest.php` | ✅ |
+| `Wishlist\WishlistRequest` | `Api/Wishlist/WishlistRequest.php` | ✅ |
+| `ShippingAddress\ShippingAddressRequest` | `Api/ShippingAddress/ShippingAddressRequest.php` | ✅ |
+| `Checkout\PlaceOrderRequest` | `Api/Checkout/PlaceOrderRequest.php` | ✅ |
+| `Profile\UpdateProfileRequest` | `Api/Profile/UpdateProfileRequest.php` | ✅ |
+| `Profile\UpdatePasswordRequest` | `Api/Profile/UpdatePasswordRequest.php` | ✅ |
+
+---
+
+## 7. PayPalService ✅
+
+`app/Services/PayPalService.php` con métodos:
+- `getAccessToken()` — OAuth2 token
+- `createOrder(Order $order)` — crea orden PayPal y devuelve approval_url
+- `captureOrder(string $paypalOrderId)` — captura pago aprobado
+- `verifyWebhook(...)` — verifica webhook
+
+Requiere en `.env`:
+```
+PAYPAL_CLIENT_ID=tu_client_id
+PAYPAL_CLIENT_SECRET=tu_secret
+PAYPAL_MODE=sandbox
+PAYPAL_WEBHOOK_ID=tu_webhook_id
+```
+
+---
 
 ## 8. Seeders
 
-### ✅ Ya existe: `DatabaseSeeder.php`
+### ✅ Existe: `DatabaseSeeder.php`
 
-
+### 🔴 Crear:
+```bash
 php artisan make:seeder CategorySeeder
 php artisan make:seeder BrandSeeder
 php artisan make:seeder ProductSeeder
 php artisan make:seeder ShippingAddressSeeder
 ```
 
-Luego registrar en `DatabaseSeeder.php`:
-
+Registrar en `DatabaseSeeder.php`:
 ```php
 $this->call([
     CategorySeeder::class,
@@ -120,55 +149,56 @@ $this->call([
 ```
 
 Ejecutar:
-
 ```bash
 php artisan db:seed
 ```
 
 ---
 
-## 9. Factories
+## 9. Factories ✅
 
-### ✅ Ya existe: `UserFactory.php`
+Todas en `database/factories/`:
 
-
-
-```bash
-php artisan make:factory CategoryFactory --model=Category
-php artisan make:factory BrandFactory --model=Brand
-php artisan make:factory ProductFactory --model=Product
-php artisan make:factory CartFactory --model=Cart
-php artisan make:factory OrderFactory --model=Order
-php artisan make:factory OrderItemFactory --model=OrderItem
-php artisan make:factory PaymentFactory --model=Payment
-php artisan make:factory ReviewFactory --model=Review
-php artisan make:factory ShippingAddressFactory --model=ShippingAddress
-php artisan make:factory WishlistFactory --model=Wishlist
-```
+| Factory | Modelo |
+|---------|--------|
+| `UserFactory` | User |
+| `CategoryFactory` | Category |
+| `BrandFactory` | Brand |
+| `ProductFactory` | Product |
+| `CartFactory` | Cart |
+| `OrderFactory` | Order |
+| `OrderItemFactory` | OrderItem |
+| `PaymentFactory` | Payment |
+| `ReviewFactory` | Review |
+| `ShippingAddressFactory` | ShippingAddress |
+| `WishlistFactory` | Wishlist |
 
 ---
 
-## 10. Tests
+## 10. Tests ✅ — 64 tests, 171 assertions, todos pasando
 
-### ✅ Ya existe: `ExampleTest.php`
-
-
-```bash
-php artisan make:test Api/Auth/AuthTest
-php artisan make:test Api/Cart/CartTest
-php artisan make:test Api/Checkout/CheckoutTest
-php artisan make:test Api/Order/OrderTest
-php artisan make:test Api/Review/ReviewTest
-php artisan make:test Api/Wishlist/WishlistTest
-php artisan make:test Api/Product/ProductTest
-php artisan make:test Api/ShippingAddress/ShippingAddressTest
 ```
+php vendor/bin/phpunit --testdox
+```
+
+| Suite | Tests |
+|-------|-------|
+| `Api\Auth\AuthTest` | register, login, me, logout, validaciones |
+| `Api\Profile\ProfileTest` | show, update, password |
+| `Api\Category\CategoryTest` | list, show, products |
+| `Api\Brand\BrandTest` | list, show, products |
+| `Api\Product\ProductTest` | list, featured, search, show, reviews |
+| `Api\Cart\CartTest` | add, view, update, remove, clear, summary |
+| `Api\Wishlist\WishlistTest` | add, view, remove, toggle |
+| `Api\ShippingAddress\ShippingAddressTest` | CRUD completo |
+| `Api\Checkout\CheckoutTest` | summary, placeOrder, validaciones |
+| `Api\Order\OrderTest` | list, filter, show, cancel |
 
 ---
 
 ## 11. Rutas ✅
 
-Ya están completas en `routes/api.php` con prefijo `v1` y agrupadas por autenticación.
+`routes/api.php` con prefijo `v1`. Endpoints públicos y privados (auth:sanctum). PayPal con nombres `paypal.success` y `paypal.cancel`.
 
 ---
 
@@ -178,7 +208,6 @@ Ya están completas en `routes/api.php` con prefijo `v1` y agrupadas por autenti
 php artisan migrate:status
 php artisan tinker
 
-# Probar conexión y datos
 App\Models\Category::count();
 App\Models\Brand::count();
 App\Models\Product::with(['category', 'brand'])->first();
@@ -198,21 +227,27 @@ php artisan l5-swagger:generate
 
 ---
 
-## Resumen: Lo que FALTA implementar
+## Resumen final
 
-| Área | Estado |
-|------|--------|
-| Migraciones de negocio (10) | 🔴 FALTAN |
-| FormRequests (7) | 🔴 FALTAN |
-| PayPalService | 🔴 FALTANTE |
-| Seeders (4) | 🔴 FALTAN |
-| Factories (10) | 🔴 FALTAN |
-| Tests (8) | 🔴 FALTAN |
-| Campo `featured` + SoftDeletes | 🔴 PENDIENTE |
-| Modelos (11) | ✅ LISTOS |
-| Controladores (11) | ✅ LISTOS |
-| Rutas API | ✅ LISTAS |
-**Token prueba**
-"token": "3|n6kO4RNkSSm7qpd1s3ezexKPQXnom01vbStmHro3d423473a"
+| Área | Archivos | Estado |
+|------|----------|--------|
+| Migraciones (14) | `database/migrations/` | ✅ |
+| Modelos (11) | `app/Models/` | ✅ |
+| Controladores (11) | `app/Http/Controllers/Api/V1/` | ✅ |
+| FormRequests (9) | `app/Http/Requests/Api/` | ✅ |
+| PayPalService | `app/Services/PayPalService.php` | ✅ |
+| Factories (11) | `database/factories/` | ✅ |
+| Tests (64) | `tests/Feature/Api/` | ✅ |
+| Seeders (4) | `database/seeders/` | 🔴 |
+| Campo `featured` + SoftDeletes | migraciones | 🔴 |
+| Rutas API | `routes/api.php` | ✅ |
+| Documentación Swagger | OA Attributes | ✅ |
 
+### Token de prueba
+```
+3|n6kO4RNkSSm7qpd1s3ezexKPQXnom01vbStmHro3d423473a
+```
+
+```bash
 php artisan optimize:clear
+```

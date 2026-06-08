@@ -63,8 +63,8 @@ Route::prefix('v1')->group(function () {
     Route::get('/products/{product_id}/reviews', [ProductController::class, 'reviews']);
     Route::get('/products/{slug}', [ProductController::class, 'show']);
 
-    Route::get('/payments/paypal/success', [PayPalController::class, 'success']);
-    Route::get('/payments/paypal/cancel', [PayPalController::class, 'cancel']);
+    Route::get('/payments/paypal/success', [PayPalController::class, 'success'])->name('paypal.success');
+    Route::get('/payments/paypal/cancel', [PayPalController::class, 'cancel'])->name('paypal.cancel');
 
     /*
     |--------------------------------------------------------------------------

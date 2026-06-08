@@ -5,245 +5,162 @@ namespace App\Services;
 use App\Models\Order;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Str;
-use RuntimeException;
-use Throwable;
 
 class PayPalService
 {
-    /*
-    |--------------------------------------------------------------------------
-    | Servicio PayPal
-    |--------------------------------------------------------------------------
-    |
-    | Este servicio centraliza la comunicación con la API REST de PayPal.
-    |
-    | Usaremos:
-    | - OAuth2 para obtener access_token.
-    | - Orders API v2 para crear órdenes.
-    | - Orders API v2 para capturar pagos.
-    |
-    */
-
-    private string $mode;
+    private string $clientId;
+    private string $clientSecret;
     private string $baseUrl;
-    private ?string $clientId;
-    private ?string $clientSecret;
-    private string $currency;
-    private string $returnBaseUrl;
+    private ?string $accessToken = null;
 
     public function __construct()
     {
-        $this->mode = config('services.paypal.mode', 'sandbox');
-
-        $config = config("services.paypal.{$this->mode}");
-
-        $this->baseUrl = $config['base_url'];
-        $this->clientId = $config['client_id'];
-        $this->clientSecret = $config['client_secret'];
-
-        $this->currency = config('services.paypal.currency', 'USD');
-        $this->returnBaseUrl = rtrim(config('services.paypal.return_base_url'), '/');
+        $this->clientId = config('services.paypal.client_id');
+        $this->clientSecret = config('services.paypal.client_secret');
+        $this->baseUrl = config('services.paypal.mode') === 'live'
+            ? 'https://api-m.paypal.com'
+            : 'https://api-m.sandbox.paypal.com';
     }
-
-    /*
-    |--------------------------------------------------------------------------
-    | Obtener access token
-    |--------------------------------------------------------------------------
-    |
-    | PayPal requiere un access_token OAuth2 para consumir sus APIs.
-    |
-    */
 
     public function getAccessToken(): string
     {
-        try {
-            if (! $this->clientId || ! $this->clientSecret) {
-                throw new RuntimeException('Credenciales de PayPal no configuradas.');
-            }
+        if ($this->accessToken) {
+            return $this->accessToken;
+        }
 
-            $response = Http::withBasicAuth($this->clientId, $this->clientSecret)
-                ->asForm()
-                ->post($this->baseUrl . '/v1/oauth2/token', [
-                    'grant_type' => 'client_credentials',
-                ]);
-
-            if ($response->failed()) {
-                Log::error('PayPal OAuth error.', [
-                    'status' => $response->status(),
-                    'response' => $response->json(),
-                ]);
-
-                throw new RuntimeException('No se pudo obtener access token de PayPal.');
-            }
-
-            $accessToken = $response->json('access_token');
-
-            if (! $accessToken) {
-                throw new RuntimeException('PayPal no devolvió access_token.');
-            }
-
-            return $accessToken;
-        } catch (Throwable $e) {
-            Log::error('Error en PayPalService@getAccessToken.', [
-                'mode' => $this->mode,
-                'base_url' => $this->baseUrl,
-                'error_message' => $e->getMessage(),
-                'error_file' => $e->getFile(),
-                'error_line' => $e->getLine(),
-                'trace' => $e->getTraceAsString(),
+        $response = Http::withBasicAuth($this->clientId, $this->clientSecret)
+            ->asForm()
+            ->post("{$this->baseUrl}/v1/oauth2/token", [
+                'grant_type' => 'client_credentials',
             ]);
 
-            throw $e;
-        }
-    }
+        if (! $response->successful()) {
+            Log::error('PayPal: Error al obtener access token.', [
+                'status' => $response->status(),
+                'body' => $response->body(),
+            ]);
 
-    /*
-    |--------------------------------------------------------------------------
-    | Crear orden en PayPal
-    |--------------------------------------------------------------------------
-    |
-    | Crea una orden PayPal usando el total de nuestra orden local.
-    | PayPal devolverá links HATEOAS, de donde extraeremos approve.
-    |
-    */
+            throw new \RuntimeException('No se pudo obtener el token de acceso de PayPal.');
+        }
+
+        $this->accessToken = $response->json('access_token');
+
+        return $this->accessToken;
+    }
 
     public function createOrder(Order $order): array
     {
-        try {
-            $accessToken = $this->getAccessToken();
+        $accessToken = $this->getAccessToken();
 
-            $amount = number_format((float) $order->total_price, 2, '.', '');
+        $items = [];
+        foreach ($order->items as $item) {
+            $items[] = [
+                'name' => $item->product->name ?? 'Producto',
+                'description' => "Qty: {$item->quantity}",
+                'quantity' => (string) $item->quantity,
+                'unit_amount' => [
+                    'currency_code' => 'USD',
+                    'value' => number_format((float) $item->price, 2, '.', ''),
+                ],
+            ];
+        }
 
-            $payload = [
-                'intent' => 'CAPTURE',
-                'purchase_units' => [
-                    [
-                        'reference_id' => 'ORDER-' . $order->id,
-                        'description' => 'Orden ecommerce #' . $order->id,
-                        'amount' => [
-                            'currency_code' => $this->currency,
-                            'value' => $amount,
+        $payload = [
+            'intent' => 'CAPTURE',
+            'purchase_units' => [
+                [
+                    'reference_id' => (string) $order->id,
+                    'description' => "Orden #{$order->id}",
+                    'amount' => [
+                        'currency_code' => 'USD',
+                        'value' => number_format((float) $order->total_price, 2, '.', ''),
+                        'breakdown' => [
+                            'item_total' => [
+                                'currency_code' => 'USD',
+                                'value' => number_format((float) $order->total_price, 2, '.', ''),
+                            ],
                         ],
                     ],
+                    'items' => $items,
                 ],
-                'application_context' => [
-                    'brand_name' => config('app.name', 'Ecommerce'),
-                    'landing_page' => 'LOGIN',
-                    'user_action' => 'PAY_NOW',
-                    'return_url' => $this->returnBaseUrl . '/api/v1/payments/paypal/success',
-                    'cancel_url' => $this->returnBaseUrl . '/api/v1/payments/paypal/cancel',
+            ],
+            'payment_source' => [
+                'paypal' => [
+                    'experience_context' => [
+                        'payment_method_preference' => 'IMMEDIATE_PAYMENT_REQUIRED',
+                        'landing_page' => 'LOGIN',
+                        'user_action' => 'PAY_NOW',
+                        'return_url' => route('paypal.success'),
+                        'cancel_url' => route('paypal.cancel'),
+                    ],
                 ],
-            ];
+            ],
+        ];
 
-            $response = Http::withToken($accessToken)
-                ->withHeaders([
-                    'Content-Type' => 'application/json',
-                    'PayPal-Request-Id' => (string) Str::uuid(),
-                ])
-                ->post($this->baseUrl . '/v2/checkout/orders', $payload);
+        $response = Http::withToken($accessToken)
+            ->withHeader('Content-Type', 'application/json')
+            ->post("{$this->baseUrl}/v2/checkout/orders", $payload);
 
-            if ($response->failed()) {
-                Log::error('PayPal create order error.', [
-                    'order_id' => $order->id,
-                    'status' => $response->status(),
-                    'payload' => $payload,
-                    'response' => $response->json(),
-                ]);
-
-                throw new RuntimeException('No se pudo crear la orden en PayPal.');
-            }
-
-            $paypalOrder = $response->json();
-
-            $approvalUrl = collect($paypalOrder['links'] ?? [])
-                ->firstWhere('rel', 'approve')['href'] ?? null;
-
-            if (! $approvalUrl) {
-                Log::error('PayPal no devolvió approval_url.', [
-                    'order_id' => $order->id,
-                    'response' => $paypalOrder,
-                ]);
-
-                throw new RuntimeException('PayPal no devolvió URL de aprobación.');
-            }
-
-            return [
-                'paypal_order' => $paypalOrder,
-                'approval_url' => $approvalUrl,
-                'paypal_order_id' => $paypalOrder['id'] ?? null,
-            ];
-        } catch (Throwable $e) {
-            Log::error('Error en PayPalService@createOrder.', [
+        if (! $response->successful()) {
+            Log::error('PayPal: Error al crear orden.', [
                 'order_id' => $order->id,
-                'error_message' => $e->getMessage(),
-                'error_file' => $e->getFile(),
-                'error_line' => $e->getLine(),
-                'trace' => $e->getTraceAsString(),
+                'status' => $response->status(),
+                'body' => $response->body(),
             ]);
 
-            throw $e;
+            throw new \RuntimeException('PayPal no pudo crear la orden de pago.');
         }
-    }
 
-    /*
-    |--------------------------------------------------------------------------
-    | Capturar orden PayPal
-    |--------------------------------------------------------------------------
-    |
-    | Después de que el usuario aprueba el pago, PayPal redirige con token.
-    | Ese token normalmente representa el ID de la orden PayPal.
-    |
-    */
+        $data = $response->json();
+        $approvalUrl = collect($data['links'] ?? [])
+            ->where('rel', 'payer-action')
+            ->first()['href'] ?? null;
+
+        return [
+            'paypal_order_id' => $data['id'],
+            'paypal_order' => $data,
+            'approval_url' => $approvalUrl,
+        ];
+    }
 
     public function captureOrder(string $paypalOrderId): array
     {
-        try {
-            $accessToken = $this->getAccessToken();
+        $accessToken = $this->getAccessToken();
 
-            /*
-            |--------------------------------------------------------------------------
-            | Capturar orden PayPal
-            |--------------------------------------------------------------------------
-            |
-            | PayPal espera que el POST de captura tenga un cuerpo JSON válido.
-            | Aunque no enviemos datos adicionales, debemos mandar "{}".
-            |
-            | Si se hace post($url) sin body, PayPal puede responder:
-            | MALFORMED_REQUEST_JSON.
-            |
-            */
+        $response = Http::withToken($accessToken)
+            ->withHeader('Content-Type', 'application/json')
+            ->post("{$this->baseUrl}/v2/checkout/orders/{$paypalOrderId}/capture");
 
-            $response = Http::withToken($accessToken)
-                ->withHeaders([
-                    'PayPal-Request-Id' => (string) Str::uuid(),
-                    'Prefer' => 'return=representation',
-                ])
-                ->withBody('{}', 'application/json')
-                ->post($this->baseUrl . "/v2/checkout/orders/{$paypalOrderId}/capture");
-
-            if ($response->failed()) {
-                Log::error('PayPal capture order error.', [
-                    'paypal_order_id' => $paypalOrderId,
-                    'status' => $response->status(),
-                    'response' => $response->json(),
-                    'body' => $response->body(),
-                ]);
-
-                throw new RuntimeException('No se pudo capturar la orden en PayPal.');
-            }
-
-            return $response->json();
-        } catch (Throwable $e) {
-            Log::error('Error en PayPalService@captureOrder.', [
+        if (! $response->successful()) {
+            Log::error('PayPal: Error al capturar orden.', [
                 'paypal_order_id' => $paypalOrderId,
-                'error_message' => $e->getMessage(),
-                'error_file' => $e->getFile(),
-                'error_line' => $e->getLine(),
-                'trace' => $e->getTraceAsString(),
+                'status' => $response->status(),
+                'body' => $response->body(),
             ]);
 
-            throw $e;
+            throw new \RuntimeException('PayPal no pudo capturar el pago.');
         }
+
+        return $response->json();
+    }
+
+    public function verifyWebhook(string $headers, string $body): bool
+    {
+        $accessToken = $this->getAccessToken();
+
+        $response = Http::withToken($accessToken)
+            ->withHeader('Content-Type', 'application/json')
+            ->post("{$this->baseUrl}/v1/notifications/verify-webhook-signature", [
+                'auth_algo' => $headers,
+                'cert_url' => '',
+                'transmission_id' => '',
+                'transmission_sig' => '',
+                'transmission_time' => '',
+                'webhook_id' => config('services.paypal.webhook_id'),
+                'webhook_event' => json_decode($body, true),
+            ]);
+
+        return $response->successful()
+            && $response->json('verification_status') === 'SUCCESS';
     }
 }
