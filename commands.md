@@ -95,43 +95,7 @@ php artisan make:controller Api/V1/WishlistController
 
 ---
 
-## 6. FormRequests
 
-### ✅ Ya existen:
-- `Api/Auth/LoginRequest`
-- `Api/Auth/RegisterRequest`
-
-### 🔴 FALTAN:
-
-```bash
-php artisan make:request Api/Cart/AddCartRequest
-php artisan make:request Api/Cart/UpdateCartRequest
-php artisan make:request Api/Wishlist/WishlistRequest
-php artisan make:request Api/ShippingAddress/ShippingAddressRequest
-php artisan make:request Api/Checkout/PlaceOrderRequest
-php artisan make:request Api/Profile/UpdateProfileRequest
-php artisan make:request Api/Profile/UpdatePasswordRequest
-```
-
----
-
-## 7. Service - PayPal
-
-### 🔴 FALTANTE - `app/Services/PayPalService.php`
-
-No hay comando artisan nativo, crear el archivo manualmente:
-
-```bash
-# Crear directorio
-mkdir app/Services
-
-# Contenido base:
-# app/Services/PayPalService.php
-#   - createOrder(Order $order): string (approval_url)
-#   - captureOrder(string $paypalOrderId): array
-```
-
----
 
 ## 8. Seeders
 
@@ -188,7 +152,6 @@ php artisan make:factory WishlistFactory --model=Wishlist
 
 ### ✅ Ya existe: `ExampleTest.php`
 
-### 🔴 FALTAN - Tests funcionales:
 
 ```bash
 php artisan make:test Api/Auth/AuthTest
