@@ -12,8 +12,8 @@ use OpenApi\Attributes as OA;
     description: 'Documentación API REST para el proyecto Ecommerce en Laravel 13'
 )]
 #[OA\Server(
-    url: 'http://127.0.0.1:8000',
-    description: 'Servidor local'
+    url: L5_SWAGGER_CONST_HOST,
+    description: 'Servidor de desarrollo'
 )]
 class TestController extends Controller
 {
