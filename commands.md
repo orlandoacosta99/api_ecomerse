@@ -251,3 +251,5 @@ php artisan l5-swagger:generate
 | Rutas API | ✅ LISTAS |
 **Token prueba**
 "token": "3|n6kO4RNkSSm7qpd1s3ezexKPQXnom01vbStmHro3d423473a"
+
+php artisan optimize:clear
